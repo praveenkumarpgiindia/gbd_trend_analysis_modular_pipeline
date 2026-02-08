@@ -1590,8 +1590,8 @@ def supp_figure_country_pct_change_heatmap_16panel(
     cbar_ax.set_ylabel("% change (end vs start)", rotation=90)
 
     fig.suptitle(
-        "Country-level % change in disease burden (unweighted mean case counts)\n"
-        "by region, measure (incidence/prevalence), and time window",
+        "Country-level % change in disease burden\n"
+        "by region, measure (incidence/prevalence)",
         fontsize=15,
         weight="bold",
         y=0.995,
@@ -1663,3 +1663,173 @@ def supp_figure_quadrant_distribution_by_window(
         plt.close(fig)
     return svg_path, jpg_path
 
+def supp_figure_country_corr_cds_vs_imids_by_window(
+    inc_pct_windows: pd.DataFrame,
+    prev_pct_windows: pd.DataFrame,
+    *,
+    region_col: str = "region_class",
+    window_col: str = "window",
+    country_col: str = "location_name",
+    windows_order: Sequence[str] = ("1990-2021", "1990-2000", "2001-2010", "2011-2021"),
+    region_order: Sequence[str] = ("Global North", "Global South"),
+    out_dir: str | Path = "publication_outputs",
+    stem: str = "SuppFig_Corr_CDs_vs_IMIDs_ByWindow",
+    show: bool = True,
+) -> Tuple[Path, Path]:
+    """
+    Supplementary figure:
+      2 rows (Incidence, Prevalence) x 4 cols (time windows)
+      Scatter: x=%Δ CDs, y=%Δ IMIDs, colored by region.
+      Annotates Pearson r (and n) per region in each panel.
+    """
+
+    def _standardize_cols(df: pd.DataFrame) -> pd.DataFrame:
+        out = df.copy()
+
+        # If your window tables still have long names, standardize them
+        rename_map = {}
+        if "Communicable Diseases" in out.columns and "CDs" not in out.columns:
+            rename_map["Communicable Diseases"] = "CDs"
+        if "Non-communicable Diseases" in out.columns and "NCDs" not in out.columns:
+            rename_map["Non-communicable Diseases"] = "NCDs"
+        if rename_map:
+            out = out.rename(columns=rename_map)
+
+        return out
+
+    inc = _standardize_cols(inc_pct_windows)
+    prev = _standardize_cols(prev_pct_windows)
+
+    # ---- validate required columns ----
+    required = [country_col, region_col, window_col, "IMIDs", "CDs"]
+    for name, df in [("inc_pct_windows", inc), ("prev_pct_windows", prev)]:
+        missing = [c for c in required if c not in df.columns]
+        if missing:
+            raise KeyError(
+                f"[supp_figure_country_corr_cds_vs_imids_by_window] {name} missing columns: {missing}. "
+                f"Available: {list(df.columns)}"
+            )
+
+    # ---- combine long ----
+    d = pd.concat(
+        [
+            inc.assign(measure="Incidence"),
+            prev.assign(measure="Prevalence"),
+        ],
+        ignore_index=True,
+    )
+
+    # numeric safety
+    d["IMIDs"] = pd.to_numeric(d["IMIDs"], errors="coerce")
+    d["CDs"] = pd.to_numeric(d["CDs"], errors="coerce")
+    d[region_col] = d[region_col].astype(str)
+    d[window_col] = d[window_col].astype(str)
+
+    # ---- figure layout (2 x 4) ----
+    fig, axes = plt.subplots(
+        2, len(windows_order),
+        figsize=(4.6 * len(windows_order), 8.2),
+        sharex=False, sharey=False
+    )
+    plt.subplots_adjust(wspace=0.25, hspace=0.25, bottom=0.16, top=0.90)
+
+    legend_handles = None
+    legend_labels = None
+
+    for r, meas in enumerate(["Incidence", "Prevalence"]):
+        for c, win in enumerate(windows_order):
+            ax = axes[r, c]
+
+            sub = d[(d["measure"] == meas) & (d[window_col] == win)].copy()
+            sub = sub.dropna(subset=["CDs", "IMIDs", region_col])
+
+            if sub.empty:
+                ax.set_axis_off()
+                ax.set_title(f"{win}\n(no data)")
+                continue
+
+            # plot (put legend only once, then extract handles/labels)
+            want_legend = (legend_handles is None)
+            p = sns.scatterplot(
+                data=sub,
+                x="CDs",
+                y="IMIDs",
+                hue=region_col,
+                hue_order=list(region_order),
+                ax=ax,
+                alpha=0.75,
+                s=35,
+                legend=want_legend,
+            )
+
+            # capture legend once, then remove per-axes legend
+            if want_legend:
+                leg = ax.get_legend()
+                if leg is not None:
+                    legend_handles, legend_labels = ax.get_legend_handles_labels()
+                    leg.remove()
+            else:
+                leg = ax.get_legend()
+                if leg is not None:
+                    leg.remove()
+
+            # zero lines (quadrant guides)
+            ax.axvline(0, color="gray", lw=1, alpha=0.6)
+            ax.axhline(0, color="gray", lw=1, alpha=0.6)
+
+            # annotate Pearson r per region
+            lines = []
+            for region in region_order:
+                tmp = sub[sub[region_col] == region].dropna(subset=["CDs", "IMIDs"])
+                n = int(tmp.shape[0])
+                if n >= 2:
+                    r_val = float(tmp["CDs"].corr(tmp["IMIDs"]))
+                    lines.append(f"{region}: r={r_val:.2f} (n={n})")
+                else:
+                    lines.append(f"{region}: r=NA (n={n})")
+
+            ax.text(
+                0.02, 0.98,
+                "\n".join(lines),
+                transform=ax.transAxes,
+                ha="left", va="top",
+                fontsize=9,
+            )
+
+            # Titles/labels
+            if r == 0:
+                ax.set_title(win, fontsize=12, weight="bold")
+            if c == 0:
+                ax.set_ylabel(f"{meas}\n%Δ IMIDs")
+            else:
+                ax.set_ylabel("")
+            ax.set_xlabel("%Δ CDs")
+
+            ax.grid(True, linestyle="--", linewidth=0.6, alpha=0.35)
+
+    # global legend
+    if legend_handles is not None and legend_labels is not None:
+        fig.legend(
+            legend_handles,
+            legend_labels,
+            loc="lower center",
+            ncol=len(region_order),
+            frameon=True,
+            bbox_to_anchor=(0.5, 0.05),
+        )
+
+    fig.suptitle(
+        "Country-level association: %Δ CDs vs %Δ IMIDs (Pearson r) across time windows",
+        fontsize=14,
+        weight="bold",
+        y=0.97,
+    )
+
+    svg_path, jpg_path = _save_figure(fig, out_dir, stem)
+
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+
+    return svg_path, jpg_path

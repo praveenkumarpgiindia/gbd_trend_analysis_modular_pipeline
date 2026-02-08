@@ -201,12 +201,12 @@ def run_pipeline(cfg: PipelineConfig = PipelineConfig()) -> Dict[str, Any]:
     if cfg.save_intermediate_csvs and not final_predictions.empty:
         write_csv(final_predictions, Path(cfg.temp_outputs_dir) / "final_predictions_weighted_regression.csv")
 
-    fig5_paths = plots.figure5_country_change_scatter(
-    inc_country_pct,
-    prev_country_pct,
-    out_dir=cfg.publication_outputs_dir,
-    show=cfg.show_figures,
-    )
+    # fig5_paths = plots.figure5_country_change_scatter(
+    # inc_country_pct,
+    # prev_country_pct,
+    # out_dir=cfg.publication_outputs_dir,
+    # show=cfg.show_figures,
+    # )
 
     fig6_paths = plots.figure6_imid_cd_ratio_trends(
         gbd_incidence_summary_df,
@@ -216,21 +216,21 @@ def run_pipeline(cfg: PipelineConfig = PipelineConfig()) -> Dict[str, Any]:
         log_y=True,
     )
 
-    fig7_paths = plots.figure7_country_pct_change_heatmap(
-        inc_country_pct,
-        prev_country_pct,
-        out_dir=cfg.publication_outputs_dir,
-        show=cfg.show_figures,
-    )
+    # fig7_paths = plots.figure7_country_pct_change_heatmap(
+    #     inc_country_pct,
+    #     prev_country_pct,
+    #     out_dir=cfg.publication_outputs_dir,
+    #     show=cfg.show_figures,
+    # )
 
 
     # Optional supplementary figure
-    supp_fig_paths = plots.supp_figure_country_change_distributions(
-        inc_country_pct,
-        prev_country_pct,
-        out_dir=cfg.publication_outputs_dir,
-        show=cfg.show_figures,
-    )
+    # supp_fig_paths = plots.supp_figure_country_change_distributions(
+    #     inc_country_pct,
+    #     prev_country_pct,
+    #     out_dir=cfg.publication_outputs_dir,
+    #     show=cfg.show_figures,
+    # )
 
     supp_stage_both = plots.supp_figure_epidemiologic_stage_map_both_regions(
         gbd_incidence_df,
@@ -270,6 +270,14 @@ def run_pipeline(cfg: PipelineConfig = PipelineConfig()) -> Dict[str, Any]:
         out_dir=cfg.publication_outputs_dir,
         show=cfg.show_figures,
     )
+
+    supp_corr_paths = plots.supp_figure_country_corr_cds_vs_imids_by_window(
+    inc_country_pct_windows,
+    prev_country_pct_windows,
+    out_dir=cfg.publication_outputs_dir,
+    show=cfg.show_figures,
+    )
+
 
 
     # -------------------------
